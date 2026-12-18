@@ -1,10 +1,10 @@
 {
-	"geode": "5.0.0-beta.3",
+	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2081",
-		"android": "2.2081",
-		"mac": "2.2081",
-		"ios": "2.2081"
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
 	},
 	"id": "razoom.named_editor_layers",
 	"name": "Named Editor Layers",
@@ -20,9 +20,9 @@
 	},
 
 	"dependencies": {
-		"geode.node-ids": ">=1.22.0",
-		"cvolton.level-id-api": ">=2.0.0",
-		"razoom.save_level_data_api": ">=1.0.4"
+		"geode.node-ids": ">=1.25.0",
+		"cvolton.level-id-api": ">=2.1.0",
+		"alphalaneous.level-storage-api": ">=1.1.0"
 	},
 
 	"settings": {
@@ -32,12 +32,6 @@
 			"description": "Show layer names in 'Edit Group' menu. You can also <cj>click</c> on the name text to select the layer",
 			"type": "bool",
 			"default": true
-		},
-		"use-save-object": {
-			"name": "Use special 'save object'",
-			"description": "Store layer names in a special text object in the level. This allows you to share layer names when sharing/publishing a level\n(this text object is located far to the left in editor an updated automatically with level save)",
-			"type": "bool",
-			"default": false
 		},
 
 		"keybinds-title": {

@@ -1,12 +1,12 @@
 # Named Editor Layers
 
-Mod that makes using the editor layers more convenient:
+Mod that makes using the editor layers in your level more convenient:
 
-- Adds <cy>names</c> for the layers independent for each level
-- Adds a <cy>preview list</c> of all used layers
-- Adds the ability to <cy>select the layer by name</c> from 'Edit Group' menu
+- [x] add <cy>names</c> to editor layers
+- [x] a <cy>list</c> of all used layers with quick options
+- [x] <cy>select the layer by name</c> in 'Edit Group' menu
 
-***
+---
 
 ## Contribution
 
