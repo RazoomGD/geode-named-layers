@@ -1,6 +1,13 @@
+#pragma once
+
+#include "../mod.hpp"
+#include <algorithm>
+#include <functional>
+#include <utility>
+#include <vector>
+
 struct LayersInfoReduced {
     const char* title;
-    std::unordered_map<int, std::string> *m_layerNames;
     int m_currentLayer;
     std::function<void(int layer)> m_updateCallback;
 };
@@ -32,7 +39,7 @@ protected:
 
         setupScrollLayer();
         setID("simple-select-popup"_spr);
-        
+
         return true;
     }
 
@@ -44,9 +51,11 @@ protected:
         auto scroll = ScrollLayer::create({m_width - 40, m_height - 55});
         m_mainLayer->addChild(scroll);
         scroll->setPosition({20,20});
+        scroll->ignoreAnchorPointForPosition(true);
 
-        std::vector<std::pair<int, std::string>> layers(m_layersInfo.m_layerNames->begin(), m_layersInfo.m_layerNames->end());
-        if (!m_layersInfo.m_layerNames->contains(m_layersInfo.m_currentLayer)) {
+        auto const& names = getLayerNames();
+        std::vector<std::pair<int, std::string>> layers(names.begin(), names.end());
+        if (!names.contains(m_layersInfo.m_currentLayer)) {
             layers.push_back({m_layersInfo.m_currentLayer, "-"});
         }
         std::sort(layers.begin(), layers.end(), [](std::pair<int, std::string> a, std::pair<int, std::string> b){return a.first < b.first;});

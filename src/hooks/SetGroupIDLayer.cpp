@@ -1,9 +1,7 @@
-#pragma once
-
-#include <Geode/Geode.hpp>
+#include "../mod.hpp"
+#include "../popups/SelectPopup.hpp"
 #include <Geode/modify/SetGroupIDLayer.hpp>
-
-using namespace geode::prelude;
+#include <algorithm>
 
 class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 	struct Fields {
@@ -11,21 +9,11 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 		int layer2 = -990;
 		Ref<CCLabelBMFont> lab1;
 		Ref<CCLabelBMFont> lab2;
-
-		bool isBetterEdit = false;
-		struct {
-			TextInput* inputL1{};
-			TextInput* inputL2{};
-			std::vector<GameObject*> objects;
-			CCNode* unmix1{};
-			CCNode* unmix2{};
-		} betterEdit;
 	};
 
 
 	static void onModify(auto& self) {
-		// after all Better Edit changes
-        (void) self.setHookPriorityAfterPost("SetGroupIDLayer::init", "hjfod.betteredit");
+        (void) self.setHookPriorityAfterPost("SetGroupIDLayer::init", "alphalaneous.tinker");
     }
 
 
@@ -58,24 +46,9 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 			return true;
 		}
 
-		auto menuL1 = m_mainLayer->getChildByID("editor-layer-menu");
-		auto menuL2 = m_mainLayer->getChildByID("editor-layer-2-menu");
+		auto menuL1 = m_mainLayer->getChildByID("editor-layer-container");
+		auto menuL2 = m_mainLayer->getChildByID("editor-layer-2-container");
 		if (!menuL1 || !menuL2) return true;
-
-		if (menuL1->getChildByID("hjfod.betteredit/unmix-button")) {
-			m_fields->isBetterEdit = true;
-			m_fields->betterEdit.inputL1 = menuL1->getChildByType<TextInput>(0);
-			m_fields->betterEdit.inputL2 = menuL2->getChildByType<TextInput>(0);
-			m_fields->betterEdit.unmix1 = menuL1->getChildByID("hjfod.betteredit/unmix-button");
-			m_fields->betterEdit.unmix2 = menuL2->getChildByID("hjfod.betteredit/unmix-button");
-			if (obj) {
-				m_fields->betterEdit.objects.push_back(obj);
-			} else {
-				for (auto obj : CCArrayExt<GameObject*>(objects)) {
-					m_fields->betterEdit.objects.push_back(obj);
-				}
-			}
-		}
 
 		// best idea how to fix overlapping
 		if (Loader::get()->isModLoaded("spaghettdev.named-editor-groups")) {
@@ -100,90 +73,35 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 		checkLayers(0);
 		schedule(schedule_selector(MySetGroupIDLayer::checkLayers), 0);
 
+		// hide overlapping label
+        if (auto lab = m_mainLayer->getChildByID("add-group-id-label")) {
+            lab->setVisible(false);
+        }
+
 		initKeybinds();
 
 		return true;
 	}
 
 
-	int getL1Value() {
-		if (!m_fields->isBetterEdit) {
-			return m_editorLayerValue;
-		}
-		// with BetterEdit
-		auto str = m_fields->betterEdit.inputL1->getString();
-		for (int i = 0; i < str.size(); i++) {
-			if (str[i] < '0' || str[i] > '9') return -1;
-		}
-		return utils::numFromString<int>(str).unwrapOr(-1);
-	}
-	
-	
-	int getL2Value() {
-		if (!m_fields->isBetterEdit) {
-			return m_editorLayer2Value;
-		}
-		// with BetterEdit
-		auto str = m_fields->betterEdit.inputL2->getString();
-		for (int i = 0; i < str.size(); i++) {
-			if (str[i] < '0' || str[i] > '9') return -1;
-		}
-		return utils::numFromString<int>(str).unwrapOr(-1);
-	}
-
-
-	void setL1Value(int value) {
-		if (!m_fields->isBetterEdit) {
-			return onArrow(5, value - m_editorLayerValue);
-		}
-		// with BetterEdit
-		for (auto* obj : m_fields->betterEdit.objects) {
-			obj->m_editorLayer = value;
-		}
-		m_fields->betterEdit.inputL1->setString(std::to_string(value));
-	}
-
-
-	void setL2Value(int value) {
-		if (!m_fields->isBetterEdit) {
-			return onArrow(6, value - m_editorLayer2Value);
-		}
-		// with BetterEdit
-		for (auto* obj : m_fields->betterEdit.objects) {
-			obj->m_editorLayer2 = value;
-		}
-		m_fields->betterEdit.inputL2->setString(std::to_string(value));
-	}
-
-
 	void checkLayers(float) {
-		if (getL1Value() != m_fields->layer1) {
+		if (m_editorLayerValue != m_fields->layer1) {
 			// L1 changed
-			updateLabelText(m_fields->lab1, getL1Value());
-			m_fields->layer1 = getL1Value();
+			updateLabelText(m_fields->lab1, m_editorLayerValue);
+			m_fields->layer1 = m_editorLayerValue;
 		}
-		if (getL2Value() != m_fields->layer2) {
+		if (m_editorLayer2Value != m_fields->layer2) {
 			// L2 changed
-			updateLabelText(m_fields->lab2, getL2Value());
-			m_fields->layer2 = getL2Value();
+			updateLabelText(m_fields->lab2, m_editorLayer2Value);
+			m_fields->layer2 = m_editorLayer2Value;
 		}
 	}
 
 
 	void updateLabelText(CCLabelBMFont* lab, int layer) {
-		const char* text = " - ";
-		if (layer != -1) {
-			auto editor = modify_cast<MyEditorUI*>(EditorUI::get());
-			auto it = editor->m_fields->layerNames.find(layer);
-			if (it != editor->m_fields->layerNames.end()) {
-				text = it->second.c_str();
-			}
-		} else if (m_fields->isBetterEdit) {
-			text = "";
-		}
-
+		auto name = getLayerName(layer);
 		// update label
-		lab->setString(text);
+		lab->setString(name.empty() ? " - " : name.c_str());
 		float availableSpace = 90;
 		float takenSpace = std::max(lab->getContentWidth(), 1.f);
 		lab->setScale(std::min(0.5f, availableSpace / takenSpace));
@@ -197,10 +115,9 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 	void onL1Click(CCObject*) {
 		SelectPopup::create({
 			"Select Layer 1",
-			&modify_cast<MyEditorUI*>(EditorUI::get())->m_fields->layerNames, 
-			getL1Value(),
+			m_editorLayerValue,
 			[this](int layer) {
-				setL1Value(layer);
+				onArrow(5, layer - m_editorLayerValue);
 			}
 		})->show();
 	}
@@ -209,10 +126,9 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 	void onL2Click(CCObject*) {
 		SelectPopup::create({
 			"Select Layer 2",
-			&modify_cast<MyEditorUI*>(EditorUI::get())->m_fields->layerNames, 
-			getL2Value(),
+			m_editorLayer2Value,
 			[this](int layer) {
-				setL2Value(layer);
+				onArrow(6, layer - m_editorLayer2Value);
 			}
 		})->show();
 	}
@@ -221,6 +137,8 @@ class $modify(MySetGroupIDLayer, SetGroupIDLayer) {
 	void onClose(CCObject* sender) {
 		unschedule(schedule_selector(MySetGroupIDLayer::checkLayers));
 		SetGroupIDLayer::onClose(sender);
-		EditorUI::get()->updateButtons();
+		if (auto editor = EditorUI::get()) {
+			editor->updateButtons();
+		}
 	}
 };

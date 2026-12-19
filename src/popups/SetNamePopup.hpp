@@ -1,3 +1,9 @@
+#pragma once
+
+#include "../mod.hpp"
+#include <functional>
+#include <string>
+
 struct CurrentLayerInfo {
     int m_id;
     std::string m_name;

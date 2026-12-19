@@ -1,13 +1,14 @@
-#pragma once
-
-#include <Geode/Geode.hpp>
+#include "../mod.hpp"
+#include "../popups/SetNamePopup.hpp"
+#include "../popups/LayerListPopup.hpp"
 #include <Geode/modify/EditorUI.hpp>
-
-using namespace geode::prelude;
-
+#include "../LayerStorage.hpp"
+#include <algorithm>
+#include <utility>
 
 class $modify(MyEditorUI, EditorUI) {
 	struct Fields {
+		int lastLayer = -1;
 		std::unordered_map<int, std::string> layerNames;
 		Ref<CCLabelBMFont> layerNameLabel;
 		Ref<CCMenu> layerMenu;
@@ -15,7 +16,7 @@ class $modify(MyEditorUI, EditorUI) {
 
 	static void onModify(auto& self) {
 		// to work with BetterEdit UI scale
-        (void) self.setHookPriorityAfterPost("EditorUI::init", "hjfod.betteredit");
+        (void) self.setHookPriorityAfterPost("EditorUI::init", "alphalaneous.tinker");
     }
 
 
@@ -59,44 +60,40 @@ class $modify(MyEditorUI, EditorUI) {
 
 
 	void checkLayer(float) {
-		static int layer = -500;
-		if (m_editorLayer->m_currentLayer == layer) return;
-		// layer changed
-		layer = m_editorLayer->m_currentLayer;
-		updateLayerText(layer);
+		int layer = m_editorLayer->m_currentLayer;
+		if (layer != m_fields->lastLayer) {
+			// layer changed
+			m_fields->lastLayer = layer;
+			updateLayerText(layer);
+		}
 	}
 
 
 	void updateLayerText(int layer) {
 		if (layer == -1) { // all
 			updateLabel("");
-		} else {
-			auto it = m_fields->layerNames.find(layer);
-			if (it != m_fields->layerNames.end()) {
-				updateLabel(it->second.c_str());
-			} else {
-				updateLabel(" - ");
-			}
+			return;
 		}
+		auto name = getLayerName(layer, this);
+		updateLabel(name.empty() ? " - " : name.c_str());
 	}
 
 
 	void freeUpSomeSpace() {
-		auto bigMenu = getChildByID("editor-buttons-menu");
-		auto topRight = bigMenu->getPosition() + ccp(bigMenu->getScaledContentWidth() * (1 - bigMenu->getAnchorPoint().x), bigMenu->getScaledContentHeight() * (1 - bigMenu->getAnchorPoint().y));
-		float bottomOld = bigMenu->getPositionY() - bigMenu->getScaledContentHeight() * bigMenu->getAnchorPoint().y;
-		bigMenu->setScale(.88f);
-		bigMenu->setPosition(topRight - ccp(bigMenu->getScaledContentWidth() * (1 - bigMenu->getAnchorPoint().x), bigMenu->getScaledContentHeight() * (1 - bigMenu->getAnchorPoint().y)));
-		float bottomNew = bigMenu->getPositionY() - bigMenu->getScaledContentHeight() * bigMenu->getAnchorPoint().y;
-		float yDiff = bottomNew - bottomOld;
-
-		auto smallMenu = getChildByID("layer-menu");
-		auto right = smallMenu->getPosition() + ccp(smallMenu->getScaledContentWidth() * (1 - bigMenu->getAnchorPoint().x), 0);
-		smallMenu->setScale(.88f);
-		smallMenu->setPosition(right - ccp(smallMenu->getScaledContentWidth() * (1 - bigMenu->getAnchorPoint().x), -yDiff));
-
-		auto lockSpr = getChildByID("layer-locked-sprite");
-		lockSpr->setPosition(lockSpr->getPosition() + ccp(2, yDiff));
+		const float scaleFactor = 0.9f;
+		auto buttons = getChildByID("editor-buttons-menu");
+        if (!buttons || buttons->getScale() < scaleFactor) return;
+		auto anchor = buttons->getAnchorPoint();
+		auto corner = buttons->getPosition() + ccp(
+			buttons->getScaledContentWidth() * (1.f - anchor.x),
+			buttons->getScaledContentHeight() * (1.f - anchor.y)
+		);
+		for (auto nodeId : {"editor-buttons-menu", "layer-menu", "lock-layer-menu", "layer-locked-sprite"}) {
+			if (auto node = getChildByID(nodeId)) {
+				node->setPosition(corner + (node->getPosition() - corner) * scaleFactor);
+				node->setScale(node->getScale() * scaleFactor);
+			}
+		}
 	}
 
 
@@ -119,27 +116,14 @@ class $modify(MyEditorUI, EditorUI) {
 		if (!EditorUI::init(editor))
 			return false;
 
-		auto f = m_fields.self();
-		int levelId = EditorIDs::getID(editor->m_level);
-
-		bool useObject = Mod::get()->getSettingValue<bool>("use-save-object");
-		auto layers = SaveLevelDataAPI::getSavedValue(editor->m_level, "layers", true, useObject);
-		if (layers.isOk() && (*layers).isObject()) {
-			for (auto& [key, value] : *layers) {
-				if (value.isString()) {
-					f->layerNames.insert({std::atoi(key.c_str()), *value.asString()});
-				}
-			}
-		}
-		
-		if (getChildByID("editor-buttons-menu")->getScale() > 0.85) {
-			freeUpSomeSpace();
-		}
+		m_fields->layerNames = LayerStorage::load(this, editor);
+		freeUpSomeSpace();
 		
 		setupLayerMenu();
 		initKeybinds();
 		
-		updateLayerText(editor->m_currentLayer);
+		m_fields->lastLayer = editor->m_currentLayer;
+		updateLayerText(m_fields->lastLayer);
 		schedule(schedule_selector(MyEditorUI::checkLayer), 0);
 
 		return true;
@@ -148,22 +132,23 @@ class $modify(MyEditorUI, EditorUI) {
 
 	void showUI(bool b) {
 		EditorUI::showUI(b);
-		m_fields->layerMenu->setVisible(b);
+		if (m_fields->layerMenu) {
+			m_fields->layerMenu->setVisible(b);
+		}
 	}
 
 
 	void nameUpdated(int layer, const char* name) {
-		if (layer == -1) return;
-		if (name == nullptr || *name == '\0') {
+		if (layer == -1) {
+			return;
+		}
+		if (!name || !*name) {
 			m_fields->layerNames.erase(layer);
-			if (m_editorLayer->m_currentLayer == layer) {
-				updateLabel(" - ");
-			}
 		} else {
-			m_fields->layerNames.insert_or_assign(layer, name);
-			if (m_editorLayer->m_currentLayer == layer) {
-				updateLabel(name);
-			}
+			m_fields->layerNames[layer] = name;
+		}
+		if (m_editorLayer->m_currentLayer == layer) {
+			updateLayerText(layer);
 		}
 	}
 
@@ -174,14 +159,9 @@ class $modify(MyEditorUI, EditorUI) {
 		std::unordered_map<int, int> layerCountMap;
 		// layers with objects
 		for (auto* obj : CCArrayExt<GameObject*>(allObjects)) {
-			auto it = layerCountMap.find(obj->m_editorLayer);
-			if (it != layerCountMap.end()) it->second++;
-			else layerCountMap.insert({obj->m_editorLayer, 1});
-
+			layerCountMap[obj->m_editorLayer]++;
 			if (obj->m_editorLayer2 != obj->m_editorLayer && obj->m_editorLayer2 > 0) {
-				it = layerCountMap.find(obj->m_editorLayer2);
-				if (it != layerCountMap.end()) it->second++;
-				else layerCountMap.insert({obj->m_editorLayer2, 1});						
+				layerCountMap[obj->m_editorLayer2]++;
 			}
 		}
 		// layers that are named
@@ -193,7 +173,6 @@ class $modify(MyEditorUI, EditorUI) {
 		
 		LayerListPopup::create({
 			std::move(layerCountMap),
-			&m_fields->layerNames,
 			m_editorLayer->m_currentLayer,
 			[this] (int layer, const char* name) {nameUpdated(layer, name);}
 		})->show();
@@ -203,11 +182,23 @@ class $modify(MyEditorUI, EditorUI) {
 	void onTextClick(CCObject*) {
 		int layer = m_editorLayer->m_currentLayer;
 		if (layer == -1) return;
-		auto it = m_fields->layerNames.find(layer);
-		auto name = (it != m_fields->layerNames.end()) ? it->second : std::string();
-		SetNamePopup::create({layer, name,
+		SetNamePopup::create({layer, getLayerName(layer, this),
 			[this] (int layer, const char* name) {nameUpdated(layer, name);}
 		})->show();
 	}
 };
 
+
+std::unordered_map<int, std::string> const& getLayerNames(EditorUI* editor) {
+	if (!editor) {
+		static std::unordered_map<int, std::string> const empty;
+		return empty;
+	}
+	return modify_cast<MyEditorUI*>(editor)->m_fields->layerNames;
+}
+
+std::string getLayerName(int layer, EditorUI* editor) {
+	auto const& names = getLayerNames(editor);
+	auto it = names.find(layer);
+	return it == names.end() ? std::string{} : it->second;
+}

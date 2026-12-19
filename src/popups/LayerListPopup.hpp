@@ -1,6 +1,14 @@
+#pragma once
+
+#include "../mod.hpp"
+#include "SetNamePopup.hpp"
+#include <algorithm>
+#include <functional>
+#include <utility>
+#include <vector>
+
 struct LayersInfo {
     std::unordered_map<int, int> m_layersToInclude;
-    std::unordered_map<int, std::string> *m_layerNames;
     int m_currentLayer;
     std::function<void(int layer, const char* name)> m_updateCallback;
 };
@@ -49,6 +57,7 @@ protected:
         auto scroll = ScrollLayer::create({m_width - 40, m_height - 55});
         m_mainLayer->addChild(scroll);
         scroll->setPosition({20,20});
+        scroll->ignoreAnchorPointForPosition(true);
 
         std::vector<std::pair<int, int>> layers(m_layersInfo.m_layersToInclude.begin(), m_layersInfo.m_layersToInclude.end());
         std::sort(layers.begin(), layers.end(), [](std::pair<int, int> a, std::pair<int, int> b){return a.first < b.first;});
@@ -65,8 +74,7 @@ protected:
             indexLab->setAnchorPoint({0,0.5});
             cell->addChildAtPosition(indexLab, Anchor::Left, ccp(10, 0));
 
-            auto it = m_layersInfo.m_layerNames->find(layer);
-            auto name = (it != m_layersInfo.m_layerNames->end()) ? it->second : std::string("");
+            auto name = getLayerName(layer);
             auto nameLab = CCLabelBMFont::create((name == "") ? "-" : name.c_str(), "bigFont.fnt");
             nameLab->setAnchorPoint({0,0.5});
             nameLab->limitLabelWidth(150, 0.5, 0);
@@ -96,6 +104,7 @@ protected:
                 static_cast<CCSprite*>(lockBtn->m_offButton->getNormalImage())->setOpacity(90);
                 menu->addChildAtPosition(lockBtn, Anchor::Right, ccp(-73, 0));
                 lockBtn->toggle(editor->isLayerLocked(layer));
+                lockBtn->setVisible(layer > 0);
             }
 
             auto countLab = CCLabelBMFont::create(fmt::format("Obj: {}", objCount).c_str(), "chatFont.fnt");
@@ -140,8 +149,7 @@ protected:
     void onPlusButton(CCObject* sender) {
         auto lab = static_cast<CCLabelBMFont*>(static_cast<CCNode*>(sender)->getUserObject());
         int layer = sender->getTag();
-        auto it = m_layersInfo.m_layerNames->find(layer);
-        auto name = (it != m_layersInfo.m_layerNames->end()) ? it->second : std::string("");
+        auto name = getLayerName(layer);
         SetNamePopup::create({
             layer, name,
             [this, lab] (int layer, const char* name) {
